@@ -97,11 +97,10 @@ def single_turn_to_transcript(
                     args = _parse_args(raw_args)
                     call_strs.append(_format_func_call(func_name, args))
 
-        if call_strs:
-            lines.append("<tool_session>")
-            for call_str in call_strs:
-                lines.append(call_str)
-            lines.append("</tool_session>")
+        for call_str in call_strs:
+            lines.append("<tool_call>")
+            lines.append(call_str)
+            lines.append("</tool_call>")
 
     return "\n".join(lines).rstrip() + "\n"
 

@@ -67,8 +67,11 @@ def _extract_user_message(begin_query: list) -> str:
 
 
 def _process_step(step_entries: list[dict]):
-    """Process a single step. Returns (tool_lines, assistant_text, reasoning_text)."""
-    tool_lines = []
+    """Process a single step. Returns (tool_pairs, assistant_text, reasoning_text).
+
+    tool_pairs: list of (call_str, response_str_or_None) tuples
+    """
+    tool_pairs = []
     assistant_text = None
     reasoning_text = None
 
@@ -82,7 +85,7 @@ def _process_step(step_entries: list[dict]):
             tool_entries.append(entry)
 
     if assistant_entry is None:
-        return tool_lines, assistant_text, reasoning_text
+        return tool_pairs, assistant_text, reasoning_text
 
     reasoning_text = assistant_entry.get("reasoning_content") or None
     content = assistant_entry.get("content")
@@ -90,11 +93,11 @@ def _process_step(step_entries: list[dict]):
     # Text response
     if isinstance(content, str):
         assistant_text = content.strip()
-        return tool_lines, assistant_text, reasoning_text
+        return tool_pairs, assistant_text, reasoning_text
 
     # Function call(s)
     if not isinstance(content, list):
-        return tool_lines, assistant_text, reasoning_text
+        return tool_pairs, assistant_text, reasoning_text
 
     for i, call_dict in enumerate(content):
         if not isinstance(call_dict, dict):
@@ -103,14 +106,14 @@ def _process_step(step_entries: list[dict]):
         for func_name, raw_args in call_dict.items():
             args = _parse_args(raw_args)
             call_str = _format_func_call(func_name, args)
-            tool_lines.append(call_str)
 
+            response_str = None
             if i < len(tool_entries):
                 response_str = _format_tool_response(tool_entries[i].get("content"))
-                if response_str is not None:
-                    tool_lines.append(response_str)
 
-    return tool_lines, assistant_text, reasoning_text
+            tool_pairs.append((call_str, response_str))
+
+    return tool_pairs, assistant_text, reasoning_text
 
 
 def agentic_to_transcript(inference_log: list) -> str:
@@ -130,7 +133,7 @@ def agentic_to_transcript(inference_log: list) -> str:
         user_msg = _extract_user_message(begin_query)
 
         # Collect across all steps
-        all_tool_lines = []
+        all_tool_pairs = []
         all_reasoning_parts = []
         last_assistant_text = None
 
@@ -139,8 +142,8 @@ def agentic_to_transcript(inference_log: list) -> str:
             step_key = f"step_{step_idx}"
             if step_key not in item:
                 break
-            tool_lines, assistant_text, reasoning_text = _process_step(item[step_key])
-            all_tool_lines.extend(tool_lines)
+            tool_pairs, assistant_text, reasoning_text = _process_step(item[step_key])
+            all_tool_pairs.extend(tool_pairs)
             if reasoning_text:
                 all_reasoning_parts.append(reasoning_text.strip())
             if assistant_text is not None:
@@ -165,17 +168,22 @@ def agentic_to_transcript(inference_log: list) -> str:
             output_lines.append("<think>")
             output_lines.append(combined_reasoning)
             output_lines.append("</think>")
-            if all_tool_lines or last_assistant_text:
+            if all_tool_pairs or last_assistant_text:
                 output_lines.append("")
 
-        # Tool calls
-        if all_tool_lines:
-            output_lines.append("<tool_session>")
-            output_lines.extend(all_tool_lines)
-            output_lines.append("</tool_session>")
+        # Tool call/response pairs
+        for call_str, response_str in all_tool_pairs:
+            output_lines.append("<tool_call>")
+            output_lines.append(call_str)
+            output_lines.append("</tool_call>")
+            if response_str is not None:
+                output_lines.append("<tool_response>")
+                for resp_line in response_str.split("\n"):
+                    output_lines.append(resp_line)
+                output_lines.append("</tool_response>")
 
         if last_assistant_text is not None:
-            if all_tool_lines:
+            if all_tool_pairs:
                 output_lines.append("")
             output_lines.append(last_assistant_text)
 

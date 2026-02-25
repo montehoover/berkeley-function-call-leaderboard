@@ -377,9 +377,9 @@ def inference_log_to_terminal(inference_log: list, entry_id: str = "") -> str:
         output_lines.append("Agent:")
 
         if all_terminal_lines:
-            output_lines.append("<tool_session>")
+            output_lines.append("<terminal_session>")
             output_lines.extend(all_terminal_lines)
-            output_lines.append("</tool_session>")
+            output_lines.append("</terminal_session>")
 
         if last_assistant_text is not None:
             if all_terminal_lines:
