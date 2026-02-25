@@ -99,19 +99,24 @@ def _process_step(step_entries: list[dict]):
     if not isinstance(content, list):
         return tool_pairs, assistant_text, reasoning_text
 
-    for i, call_dict in enumerate(content):
-        if not isinstance(call_dict, dict):
-            continue
+    text_parts = []
+    for i, item in enumerate(content):
+        if isinstance(item, dict):
+            for func_name, raw_args in item.items():
+                args = _parse_args(raw_args)
+                call_str = _format_func_call(func_name, args)
 
-        for func_name, raw_args in call_dict.items():
-            args = _parse_args(raw_args)
-            call_str = _format_func_call(func_name, args)
+                response_str = None
+                if i < len(tool_entries):
+                    response_str = _format_tool_response(tool_entries[i].get("content"))
 
-            response_str = None
-            if i < len(tool_entries):
-                response_str = _format_tool_response(tool_entries[i].get("content"))
+                tool_pairs.append((call_str, response_str))
+        elif isinstance(item, str) and item.strip():
+            text_parts.append(item.strip())
 
-            tool_pairs.append((call_str, response_str))
+    # If the content list contained only text (no function calls), treat as text response
+    if text_parts and not tool_pairs:
+        assistant_text = "\n".join(text_parts)
 
     return tool_pairs, assistant_text, reasoning_text
 
