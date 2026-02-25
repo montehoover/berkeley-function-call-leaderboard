@@ -22,6 +22,7 @@ MODELS = [
     "claude-opus-4-5-20251101-FC",
     "gemini-3-pro-preview-FC",
     "glm-4.6-FC",
+    "gpt-5-mini-2025-08-07-FC",
     "grok-4-1-fast-reasoning-FC",
     "o3-2025-04-16-FC",
     "kimi-k2-0905-preview-FC",
