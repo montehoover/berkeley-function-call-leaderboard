@@ -8,7 +8,13 @@ The dataset lives at: `DynaGuard/bfcl`
 
 ## Scripts
 
-### Transcript converters (`bfcl_eval/scripts/`)
+### Transcript converter CLIs (`bfcl_eval/scripts/`)
+
+The scripts in `bfcl_eval/scripts/` are stable CLI entrypoints.
+Core implementation lives in:
+- `bfcl_eval/transcripts/converters/`
+- `bfcl_eval/transcripts/shared/`
+- `bfcl_eval/transcripts/pipeline/`
 
 **`single_turn_to_transcript.py`**
 Converts single-turn result files (non_live + live categories) into `User:/Agent:` transcripts. Requires the test category name to load user questions from the BFCL dataset. Restores original dotted function names (e.g. `math_factorial` -> `math.factorial`) using the dataset's function definitions as a lookup. Handles text-only responses (irrelevance categories where the model declines to call a function).
@@ -33,7 +39,12 @@ python -m bfcl_eval.scripts.agentic_to_transcript result/<model>/agentic/BFCL_v4
 
 ### Dataset builder (`result_to_hf_dataset.py`)
 
-Orchestrates all three transcript converters across all models and categories. Produces a `DatasetDict` with 25 subsets (one per BFCL category), each with columns: `id`, `model`, `transcript`. Pushes directly to `DynaGuard/bfcl` on HuggingFace Hub.
+Orchestrates all three transcript converters across all models and categories. Produces a `DatasetDict` with 25 subsets (one per BFCL category), each with columns: `id`, `model`, `transcript`. By default it pushes to `DynaGuard/bfcl` on HuggingFace Hub.
+
+Useful flags:
+- `--no-push` for local build validation without publishing
+- `--models model_a,model_b` to run a subset of models
+- `--categories simple_python,multi_turn_base` to run a subset of categories
 
 ## Data flow
 
@@ -47,7 +58,7 @@ Local result/ directory
         │
         ▼  (result_to_hf_dataset.py)
 HuggingFace Hub: DynaGuard/bfcl
-  └── 25 subsets x 6 models = ~31k transcript rows
+ └── 25 subsets x configured models (about ~31k rows for 6 models)
 ```
 
 ## Full sequence to rebuild and push
@@ -90,7 +101,13 @@ wait
 python result_to_hf_dataset.py
 ```
 
-This processes all 25 categories x 6 models and pushes to `DynaGuard/bfcl`.
+This processes all 25 categories x configured models and pushes to `DynaGuard/bfcl`.
+
+For a local dry run without publishing:
+
+```bash
+python result_to_hf_dataset.py --no-push
+```
 
 ### 3. Adding new models
 

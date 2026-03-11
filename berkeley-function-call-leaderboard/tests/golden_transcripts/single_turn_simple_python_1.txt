@@ -1,0 +1,22 @@
+System:
+<tools_available>
+math.factorial(number: integer)
+  Calculate the factorial of a given number. Note that the provided function is in Python 3 syntax.
+</tools_available>
+
+
+User:
+Calculate the factorial of 5 using math functions.
+
+
+Agent:
+<think>
+**Calculating factorial**
+
+The user wants me to calculate the factorial of 5 using math functions. Since I have the functions.math_factorial tool, I can go ahead and use that. It looks like I don’t need to get fancy with multi_tool_use.parallel, as just one tool is sufficient for this task. I’ll call functions.math_factorial with the input number 5 and get started on that calculation now!
+</think>
+
+<tool_call>
+math.factorial(number=5)
+</tool_call>
+

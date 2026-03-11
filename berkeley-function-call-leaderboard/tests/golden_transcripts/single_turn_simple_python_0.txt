@@ -1,0 +1,22 @@
+System:
+<tools_available>
+calculate_triangle_area(base: integer, height: integer, unit?: string)
+  Calculate the area of a triangle given its base and height. Note that the provided function is in Python 3 syntax.
+</tools_available>
+
+
+User:
+Find the area of a triangle with a base of 10 units and height of 5 units.
+
+
+Agent:
+<think>
+**Calculating triangle area**
+
+I need to compute the area of a triangle. I’ll use the tool functions.calculate_triangle_area with a base of 10 and a height of 5, specifying the unit as 'units'. I’m thinking that I don’t need to use multi_tool_use.parallel since just one tool is sufficient for this task. So, I’ll go ahead and call functions.calculate_triangle_area directly to get the result. Let’s see what it gives me!
+</think>
+
+<tool_call>
+calculate_triangle_area(base=10, height=5, unit="units")
+</tool_call>
+
