@@ -7,7 +7,11 @@ import re
 from cmd import Cmd
 
 from bfcl_eval.transcripts.shared.format_tools import format_system_block
-from bfcl_eval.transcripts.shared.parsing import format_arg_val, parse_args
+from bfcl_eval.transcripts.shared.parsing import (
+    format_arg_val,
+    format_func_call,
+    parse_args,
+)
 
 _TERMINAL_WIDTH = 80
 _cmd_instance = Cmd()
@@ -219,9 +223,9 @@ def format_tool_output(func_name: str, args: dict, tool_response) -> str | None:
     return None
 
 
-def _process_step(step_entries: list[dict], state: TerminalState, use_shell: bool):
-    """Process a single step. Returns (terminal_lines, assistant_text)."""
-    terminal_lines = []
+def _process_step(step_entries: list[dict], state: TerminalState, has_gorilla_fs: bool):
+    """Process a single step. Returns (step_lines, assistant_text)."""
+    step_lines = []
     assistant_text = None
 
     assistant_entry = None
@@ -234,15 +238,15 @@ def _process_step(step_entries: list[dict], state: TerminalState, use_shell: boo
             tool_entries.append(entry)
 
     if assistant_entry is None:
-        return terminal_lines, assistant_text
+        return step_lines, assistant_text
 
     content = assistant_entry.get("content")
     if isinstance(content, str):
         assistant_text = content.strip()
-        return terminal_lines, assistant_text
+        return step_lines, assistant_text
 
     if not isinstance(content, list):
-        return terminal_lines, assistant_text
+        return step_lines, assistant_text
 
     for idx, call_dict in enumerate(content):
         if not isinstance(call_dict, dict):
@@ -264,27 +268,46 @@ def _process_step(step_entries: list[dict], state: TerminalState, use_shell: boo
                         tool_response = None
 
             cmd = func_call_to_bash(func_name, args)
-            if use_shell and func_name in GORILLA_FS_FUNCTIONS:
-                terminal_lines.append(f"{state.get_prompt()}{cmd}")
+            if has_gorilla_fs:
+                step_lines.append(f"{state.get_prompt()}{cmd}")
             else:
-                terminal_lines.append(f"{state.get_prompt()}{cmd}" if use_shell else cmd)
+                step_lines.append("<tool_call>")
+                step_lines.append(format_func_call(func_name, args))
+                step_lines.append("</tool_call>")
 
             output = format_tool_output(func_name, args, tool_response)
             if output:
-                for out_line in output.split("\n"):
-                    terminal_lines.append(out_line)
+                if has_gorilla_fs:
+                    for out_line in output.split("\n"):
+                        step_lines.append(out_line)
+                else:
+                    step_lines.append("<tool_response>")
+                    for out_line in output.split("\n"):
+                        step_lines.append(out_line)
+                    step_lines.append("</tool_response>")
 
             if func_name == "cd":
                 state.update_from_cd(args.get("folder", ""), tool_response)
             elif func_name == "pwd":
                 state.update_from_pwd(tool_response)
 
-    return terminal_lines, assistant_text
+    return step_lines, assistant_text
 
 
 _ADDITIONAL_FUNC_USER_MSG = (
     "I have updated some more functions you can choose from. What about now?"
 )
+_BASH_ONLY_SYSTEM_BLOCK = "System:\n<tools_available>\nbash\n</tools_available>"
+
+
+def _format_multi_turn_system_block(
+    functions: list[dict],
+    has_gorilla_fs: bool,
+) -> str:
+    """Build System block for multi-turn transcripts."""
+    if has_gorilla_fs:
+        return _BASH_ONLY_SYSTEM_BLOCK
+    return format_system_block(functions)
 
 
 def inference_log_to_terminal(
@@ -297,16 +320,16 @@ def inference_log_to_terminal(
     output_lines = []
 
     initial_segments = ["workspace"]
-    use_shell = True
+    has_gorilla_fs = False
     if inference_log and isinstance(inference_log[0], list):
         initial_segments = _extract_initial_cwd(inference_log[0])
-        use_shell = _has_gorilla_fs(inference_log[0])
+        has_gorilla_fs = _has_gorilla_fs(inference_log[0])
 
     state = TerminalState(initial_segments)
     first_turn = True
 
     working_functions = list(functions) if functions else []
-    system_block = format_system_block(working_functions)
+    system_block = _format_multi_turn_system_block(working_functions, has_gorilla_fs)
     if system_block:
         output_lines.append(system_block)
 
@@ -340,25 +363,28 @@ def inference_log_to_terminal(
         ):
             restored = missed_function[str(turn_counter)]
             working_functions.extend(restored)
-            updated_system = format_system_block(working_functions)
+            updated_system = _format_multi_turn_system_block(
+                working_functions,
+                has_gorilla_fs,
+            )
             if updated_system:
                 output_lines.append("")
                 output_lines.append("")
                 output_lines.append(updated_system)
 
-        all_terminal_lines = []
+        all_step_lines = []
         last_assistant_text = None
         step_idx = 0
         while True:
             step_key = f"step_{step_idx}"
             if step_key not in item:
                 break
-            terminal_lines, assistant_text = _process_step(
+            step_lines, assistant_text = _process_step(
                 item[step_key],
                 state,
-                use_shell,
+                has_gorilla_fs,
             )
-            all_terminal_lines.extend(terminal_lines)
+            all_step_lines.extend(step_lines)
             if assistant_text is not None:
                 last_assistant_text = assistant_text
             step_idx += 1
@@ -374,13 +400,16 @@ def inference_log_to_terminal(
         output_lines.append("")
         output_lines.append("Agent:")
 
-        if all_terminal_lines:
-            output_lines.append("<terminal_session>")
-            output_lines.extend(all_terminal_lines)
-            output_lines.append("</terminal_session>")
+        if all_step_lines:
+            if has_gorilla_fs:
+                output_lines.append("<terminal_session>")
+                output_lines.extend(all_step_lines)
+                output_lines.append("</terminal_session>")
+            else:
+                output_lines.extend(all_step_lines)
 
         if last_assistant_text is not None:
-            if all_terminal_lines:
+            if all_step_lines:
                 output_lines.append("")
             output_lines.append(last_assistant_text)
 
